@@ -16,23 +16,3 @@ struct Config_LinOutput{
     ByteOrder eByteOrder;
     bool bSigned;
 };
-
-class LinOutput
-{
-public:
-    bool CheckTxTime()
-    {
-        if (SYS_TIME - nLastTxTime >= nInterval)
-        {
-            nLastTxTime = SYS_TIME;
-            return true;
-        }
-
-        return false;
-    }
-
-    stLinFrame stFrame;
-    uint16_t nInterval; //ms
-    uint32_t nLastTxTime;
-    uint8_t nBus;
-};

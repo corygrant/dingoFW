@@ -31,6 +31,10 @@
 #if NUM_ANALOG_INPUTS > 0
 #include "analog_input.h"
 #endif
+#if NUM_LIN_FRAMES > 0
+#include "lin_input.h"
+#include "lin_outputs.h"
+#endif
 
 extern DeviceConfig stConfig;
 extern CanInput canIn[NUM_CAN_INPUTS];
@@ -65,6 +69,9 @@ extern Digital_Output digOut[NUM_DIG_OUTPUTS];
 #endif
 #if NUM_ANALOG_INPUTS > 0
 extern Analog_Input analogIn[NUM_ANALOG_INPUTS];
+#endif
+#if NUM_LIN_FRAMES > 0
+extern LinInput linIn[NUM_LIN_INPUTS];
 #endif
 
 static MUTEX_DECL(configMutex);
@@ -113,6 +120,9 @@ void ApplyAllConfig()
     #endif
     #if NUM_ANALOG_INPUTS > 0
     ApplyConfig(Analog_Input::nBaseIndex);
+    #endif
+    #if NUM_LIN_FRAMES > 0
+    ApplyConfig(LIN_FRAME_BASE_INDEX); // Applies frames, schedule, inputs and outputs together
     #endif
 }
 
@@ -258,6 +268,19 @@ void ApplyConfig(uint16_t nIndex)
     {
         for (uint8_t i = 0; i < NUM_ANALOG_INPUTS; i++)
             analogIn[i].SetConfig(&stConfig.stAnalogInput[i]);
+    }
+    #endif
+
+    #if NUM_LIN_FRAMES > 0
+    // Signal validity depends on its frame, so any LIN change re-checks all of them.
+    // The schedule is read directly by the LIN thread, it only needs to be in this list.
+    if ((nBaseIndex == LIN_FRAME_BASE_INDEX) || (nBaseIndex == LIN_SCHEDULE_BASE_INDEX) ||
+        (nBaseIndex == LinInput::nBaseIndex) || (nBaseIndex == LinOutputs::nBaseIndex))
+    {
+        for (uint8_t i = 0; i < NUM_LIN_INPUTS; i++)
+            linIn[i].SetConfig(&stConfig.stLinInput[i], stConfig.stLinFrame);
+
+        LinOutputs::SetConfig(stConfig.stLinOutput, stConfig.stLinFrame);
     }
     #endif
 }

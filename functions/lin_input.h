@@ -5,6 +5,7 @@
 #include "input.h"
 #include "enums.h"
 #include "lin_frame.h"
+#include "lin_proto.h"
 
 struct Config_LinInput{
     bool bEnabled;
@@ -25,14 +26,11 @@ struct Config_LinInput{
 class LinInput
 {
 public:
-    LinInput() {
-    };
+    static const uint16_t nBaseIndex = 0x1E00;
 
-    static const uint16_t nBaseIndex = 0x1400;
-
-    bool CheckMsg(const stLinFrame &frame, uint8_t nBus);
-
-    void SetConfig(Config_LinInput* config) { pConfig = config; }
+    // Frames are needed to check the signal fits a Subscribe frame, an invalid signal is ignored
+    void SetConfig(Config_LinInput* config, const Config_LinFrame* pFrames);
+    bool CheckMsg(uint8_t nFrame, const uint8_t *pData);
     void CheckTimeout();
 
     float fOutput;
@@ -40,6 +38,7 @@ public:
 
 private:
     Config_LinInput* pConfig;
+    bool bValid;
     Input input;
     uint32_t nLastRxTime;
 };

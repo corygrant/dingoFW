@@ -6,6 +6,9 @@
 #include "status.h"
 #include "mcu_utils.h"
 #include "device_config.h"
+#if NUM_LIN_FRAMES > 0
+#include "lin.h"
+#endif
 
 #if CAN_SLEEP
 
@@ -110,10 +113,10 @@ void EnterSleep()
     // standby - which wakes this device straight back up whenever anything else
     // is on the bus.
     StopCan();
-    palSetLineMode(LINE_CAN_TX, PAL_MODE_OUTPUT_PUSHPULL);
-    palSetLine(LINE_CAN_TX); // Recessive
 
-    palSetLine(LINE_CAN_STANDBY); // CAN disabled
+    #if HAS_LIN
+    LinSleep(); // Waits for the frame in progress
+    #endif
 
     // Let the transceiver settle in standby before any wake source is armed
     chThdSleepMilliseconds(20);

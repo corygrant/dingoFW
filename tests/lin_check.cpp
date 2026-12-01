@@ -36,6 +36,54 @@ int main()
     assert(LinMinSlotMs(1) == 4);
     assert(LinMinSlotMs(8) == 10);
 
+    // Rolling counter wraps after its max
+    assert(LinNextCount(14, 15) == 15 && LinNextCount(15, 15) == 0);
+    assert(LinNextCount(3, 3) == 0 && LinNextCount(0, 0) == 0);
+    assert(LinNextCount(254, 255) == 255 && LinNextCount(255, 255) == 0);
+    assert(LinNextCount(20, 15) == 0); // Max lowered below the current count
+
+    // Output rounding: the wiper's byte 0 sequence 0x30 + 15n (uint8 wrap) from the 0-15 frame counter
+    for (int n = 0; n < 16; n++)
+        assert((uint8_t)LinOutputRaw((float)n, 1.0f / 15.0f, -3.2f) == (uint8_t)(0x30 + n * 0x0F));
+    assert(LinOutputRaw(0.0f, 1.0f, -48.0f) == 0x30);
+    assert(LinOutputRaw(-2.6f, 1.0f, 0.0f) == -3);
+
+    // Bytes a signal reaches into
+    assert(LinSignalBytes(0, 8, ByteOrder::LittleEndian) == 1);
+    assert(LinSignalBytes(4, 8, ByteOrder::LittleEndian) == 2);
+    assert(LinSignalBytes(32, 32, ByteOrder::LittleEndian) == 8);
+    assert(LinSignalBytes(7, 8, ByteOrder::BigEndian) == 1);  // MSB at bit 7: byte 0 only
+    assert(LinSignalBytes(7, 16, ByteOrder::BigEndian) == 2); // 0x1234 in bytes 0-1
+    assert(LinSignalBytes(3, 4, ByteOrder::BigEndian) == 1);
+    assert(LinSignalBytes(3, 5, ByteOrder::BigEndian) == 2);
+
+    // Frame and signal validation
+    Config_LinFrame aFrames[3] = {
+        {true, 0x30, LinDirection::Publish, 5, LinChecksum::Enhanced, 0, 15},
+        {true, 0x31, LinDirection::Subscribe, 2, LinChecksum::Classic, 0, 15},
+        {true, 0x3C, LinDirection::Publish, 8, LinChecksum::Classic, 0, 15}, // Diagnostic ID
+    };
+    assert(LinFrameValid(aFrames[0]));
+    assert(!LinFrameValid(aFrames[2]));
+    assert(LinSignalValid(aFrames, 3, 0, LinDirection::Publish, 32, 8, ByteOrder::LittleEndian));
+    assert(!LinSignalValid(aFrames, 3, 0, LinDirection::Publish, 33, 8, ByteOrder::LittleEndian)); // Past byte 5
+    assert(!LinSignalValid(aFrames, 3, 0, LinDirection::Subscribe, 0, 8, ByteOrder::LittleEndian)); // Wrong direction
+    assert(LinSignalValid(aFrames, 3, 1, LinDirection::Subscribe, 7, 16, ByteOrder::BigEndian));
+    assert(!LinSignalValid(aFrames, 3, 1, LinDirection::Subscribe, 15, 16, ByteOrder::BigEndian));
+    assert(!LinSignalValid(aFrames, 3, 2, LinDirection::Publish, 0, 8, ByteOrder::LittleEndian)); // Invalid frame
+    assert(!LinSignalValid(aFrames, 3, 3, LinDirection::Publish, 0, 8, ByteOrder::LittleEndian)); // Out of range
+    assert(!LinSignalValid(aFrames, 3, 0, LinDirection::Publish, 0, 0, ByteOrder::LittleEndian)); // No bits
+
+    // Schedule entries: enabled and naming a valid frame
+    assert(LinScheduleEntryValid(aFrames, 3, {true, 1, 10}));
+    assert(!LinScheduleEntryValid(aFrames, 3, {false, 1, 10})); // Disabled
+    assert(!LinScheduleEntryValid(aFrames, 3, {true, 2, 10}));  // Invalid frame
+    assert(!LinScheduleEntryValid(aFrames, 3, {true, 3, 10}));  // Out of range
+
+    aFrames[0].bEnabled = false;
+    assert(!LinSignalValid(aFrames, 3, 0, LinDirection::Publish, 0, 8, ByteOrder::LittleEndian));
+    assert(!LinScheduleEntryValid(aFrames, 3, {true, 0, 10})); // Frame disabled
+
     printf("lin_check OK\n");
     return 0;
 }

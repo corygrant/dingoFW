@@ -153,6 +153,8 @@ msg_t InitCan(Config_Device *conf)
         StopCan();
     }
 
+    palClearLine(LINE_CAN_STANDBY);
+
     for (uint8_t nBus = 0; nBus < NUM_CAN_BUSES; nBus++)
     {
         msg_t ret = canStart(canDrivers[nBus], &GetCanConfig(conf->eCanSpeed[nBus]));
@@ -195,6 +197,11 @@ void StopCan()
         // Stop CAN driver
         canStop(canDrivers[nBus]);
     }
+
+    palSetLineMode(LINE_CAN_TX, PAL_MODE_OUTPUT_PUSHPULL);
+    palSetLine(LINE_CAN_TX); // Recessive
+
+    palSetLine(LINE_CAN_STANDBY); // CAN disabled
 }
 
 //=============================================================================

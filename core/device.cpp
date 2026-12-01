@@ -39,6 +39,10 @@
 #if CAN_SLEEP
 #include "sleep.h"
 #endif
+#if NUM_LIN_FRAMES > 0
+#include "lin.h"
+#include "lin_input.h"
+#endif
 
 CanInput canIn[NUM_CAN_INPUTS];
 CanOutputs canOutputs;
@@ -60,6 +64,9 @@ Starter starter;
 #endif
 #if NUM_KEYPADS > 0
 Keypad keypad[NUM_KEYPADS];
+#endif
+#if NUM_LIN_FRAMES > 0
+LinInput linIn[NUM_LIN_INPUTS];
 #endif
 
 volatile DeviceState eState = DeviceState::Run;
@@ -165,6 +172,10 @@ void InitDevice()
     if (InitCan(&stConfig.stDevice) != HAL_RET_SUCCESS) // Starts CAN threads
         Error::SetFatalError(FatalErrorType::ErrCAN, MsgSrc::Init);
 
+    #if NUM_LIN_FRAMES > 0
+    InitLin(); // Starts the LIN schedule thread
+    #endif
+
     #if HAS_USB
     if (InitUsb() != HAL_RET_SUCCESS) // Starts USB threads
         Error::SetFatalError(FatalErrorType::ErrUSB, MsgSrc::Init);
@@ -180,10 +191,6 @@ void InitDevice()
     #endif
 
     InitInfoMsgs();
-
-    #if CAN_SLEEP
-    palClearLine(LINE_CAN_STANDBY);
-    #endif
 
     #if (HAS_BATT_VOLT_SENSE || HAS_EXT_TEMP_SENSOR)
     slowThreadRef = slowThread.start(NORMALPRIO);
@@ -218,6 +225,7 @@ void States()
             eState = DeviceState::OverTemp;
         #endif
 
+        #if HAS_SE_LEDS
         #if NUM_OUTPUTS > 0
         if (GetAnyOvercurrent() && !GetAnyFault())
         {
@@ -236,6 +244,11 @@ void States()
             statusLed.Solid(true);
             errorLed.Solid(false);
         }
+
+        #else
+        statusLed.Solid(true);
+        errorLed.Solid(false);
+        #endif
         #endif
     }
 
@@ -320,6 +333,11 @@ void CyclicUpdate()
         canIn[i].CheckTimeout();
     #endif
 
+    #if NUM_LIN_FRAMES > 0
+    for (uint8_t i = 0; i < NUM_LIN_INPUTS; i++)
+        linIn[i].CheckTimeout();
+    #endif
+
     #if NUM_VIRT_INPUTS > 0
     for (uint8_t i = 0; i < NUM_VIRT_INPUTS; i++)
         virtIn[i].Update();
@@ -402,6 +420,10 @@ void CyclicUpdate()
     canOutputs.Update();
     #endif
 
+    #if HAS_OTHER_LEDS
+    UpdateLeds();
+    #endif
+    
     #if HAS_NEOPIXELS
     UpdateNeopixels();
     #endif
@@ -547,6 +569,19 @@ void InitVarMap()
     #if HAS_LUA
     for (uint8_t i = 0; i < NUM_LUA_OUTPUTS; i++)
         pVarMap[index++] = &fLuaOut[i];
+    #endif
+
+    #if NUM_LIN_FRAMES > 0
+    for (uint8_t i = 0; i < NUM_LIN_INPUTS; i++)
+    {
+        pVarMap[index++] = &linIn[i].fOutput;
+        pVarMap[index++] = &linIn[i].fVal;
+    }
+    for (uint8_t i = 0; i < NUM_LIN_FRAMES; i++)
+    {
+        pVarMap[index++] = &fLinFrameOk[i];
+        pVarMap[index++] = &fLinFrameCount[i];
+    }
     #endif
 
     //VarMap size must match the expected size

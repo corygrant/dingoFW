@@ -211,6 +211,44 @@
 #endif
 
 //=============================================================================
+// LIN Frame Parameters - Base 0x1D00
+//=============================================================================
+#define LIN_FRAME_PARAMS(i) \
+    {0x1D00 + (i), 0, &stConfig.stLinFrame[i].bEnabled,   &stConfigTemp.stLinFrame[i].bEnabled,   ParamType::Bool,   0, 0, 1}, \
+    {0x1D00 + (i), 1, &stConfig.stLinFrame[i].nId,        &stConfigTemp.stLinFrame[i].nId,        ParamType::UInt8,  0, 0, 0x3B}, \
+    {0x1D00 + (i), 2, &stConfig.stLinFrame[i].eDirection, &stConfigTemp.stLinFrame[i].eDirection, ParamType::Enum,   static_cast<uint32_t>(LinDirection::Publish), 0, 1}, \
+    {0x1D00 + (i), 3, &stConfig.stLinFrame[i].nLength,    &stConfigTemp.stLinFrame[i].nLength,    ParamType::UInt8,  8, 1, 8}, \
+    {0x1D00 + (i), 4, &stConfig.stLinFrame[i].eChecksum,  &stConfigTemp.stLinFrame[i].eChecksum,  ParamType::Enum,   static_cast<uint32_t>(LinChecksum::Enhanced), 0, 1}, \
+    {0x1D00 + (i), 5, &stConfig.stLinFrame[i].nBus,       &stConfigTemp.stLinFrame[i].nBus,       ParamType::UInt8,  0, 0, NUM_LIN_BUSES - 1}, \
+    {0x1D00 + (i), 6, &stConfig.stLinFrame[i].nCounterMax, &stConfigTemp.stLinFrame[i].nCounterMax, ParamType::UInt8, 15, 0, 255}
+
+//=============================================================================
+// LIN Input Parameters - Base 0x1E00
+//=============================================================================
+#define LIN_INPUT_PARAMS(i) \
+    {0x1E00 + (i), 0,  &stConfig.stLinInput[i].bEnabled,        &stConfigTemp.stLinInput[i].bEnabled,        ParamType::Bool,   0, 0, 1}, \
+    {0x1E00 + (i), 1,  &stConfig.stLinInput[i].bTimeoutEnabled, &stConfigTemp.stLinInput[i].bTimeoutEnabled, ParamType::Bool,   0, 0, 1}, \
+    {0x1E00 + (i), 2,  &stConfig.stLinInput[i].nTimeout,        &stConfigTemp.stLinInput[i].nTimeout,        ParamType::UInt16, 1000, 0, 60000}, \
+    {0x1E00 + (i), 3,  &stConfig.stLinInput[i].nFrame,          &stConfigTemp.stLinInput[i].nFrame,          ParamType::UInt8,  0, 0, NUM_LIN_FRAMES - 1}, \
+    {0x1E00 + (i), 4,  &stConfig.stLinInput[i].nStartBit,       &stConfigTemp.stLinInput[i].nStartBit,       ParamType::UInt8,  0, 0, 63}, \
+    {0x1E00 + (i), 5,  &stConfig.stLinInput[i].nBitLength,      &stConfigTemp.stLinInput[i].nBitLength,      ParamType::UInt8,  8, 1, 32}, \
+    {0x1E00 + (i), 6,  &stConfig.stLinInput[i].fFactor,         &stConfigTemp.stLinInput[i].fFactor,         ParamType::Float,  F(1.0f), F(-1e9f), F(1e9f)}, \
+    {0x1E00 + (i), 7,  &stConfig.stLinInput[i].fOffset,         &stConfigTemp.stLinInput[i].fOffset,         ParamType::Float,  F(0.0f), F(-1e9f), F(1e9f)}, \
+    {0x1E00 + (i), 8,  &stConfig.stLinInput[i].eByteOrder,      &stConfigTemp.stLinInput[i].eByteOrder,      ParamType::Enum,   static_cast<uint32_t>(ByteOrder::LittleEndian), 0, 1}, \
+    {0x1E00 + (i), 9,  &stConfig.stLinInput[i].bSigned,         &stConfigTemp.stLinInput[i].bSigned,         ParamType::Bool,   0, 0, 1}, \
+    {0x1E00 + (i), 10, &stConfig.stLinInput[i].eOperator,       &stConfigTemp.stLinInput[i].eOperator,       ParamType::Enum,   static_cast<uint32_t>(Operator::Equal), 0, 7}, \
+    {0x1E00 + (i), 11, &stConfig.stLinInput[i].fOperand,        &stConfigTemp.stLinInput[i].fOperand,        ParamType::Float,  F(0.0f), F(-1e9f), F(1e9f)}, \
+    {0x1E00 + (i), 12, &stConfig.stLinInput[i].eMode,           &stConfigTemp.stLinInput[i].eMode,           ParamType::Enum,   static_cast<uint32_t>(InputMode::Momentary), 0, 1}
+
+//=============================================================================
+// LIN Schedule Parameters - Base 0x1F00
+//=============================================================================
+#define LIN_SCHEDULE_PARAMS(i) \
+    {0x1F00 + (i), 0, &stConfig.stLinSchedule[i].bEnabled, &stConfigTemp.stLinSchedule[i].bEnabled, ParamType::Bool,   0, 0, 1}, \
+    {0x1F00 + (i), 1, &stConfig.stLinSchedule[i].nFrame,   &stConfigTemp.stLinSchedule[i].nFrame,   ParamType::UInt8,  0, 0, NUM_LIN_FRAMES - 1}, \
+    {0x1F00 + (i), 2, &stConfig.stLinSchedule[i].nDelay,   &stConfigTemp.stLinSchedule[i].nDelay,   ParamType::UInt16, 10, 1, 1000}
+
+//=============================================================================
 // CAN Output Parameters - Base 0x2000
 //=============================================================================
 #define CAN_OUTPUT_PARAMS(i) \
@@ -265,6 +303,20 @@
     {0x2200 + (i), 21, &stConfig.stAnalogInput[i].stRotary.nCenter[8],  &stConfigTemp.stAnalogInput[i].stRotary.nCenter[8], ParamType::UInt16, 0, 0, 5000}, \
     {0x2200 + (i), 22, &stConfig.stAnalogInput[i].stRotary.nCenter[9],  &stConfigTemp.stAnalogInput[i].stRotary.nCenter[9], ParamType::UInt16, 0, 0, 5000}
 #endif
+
+//=============================================================================
+// LIN Output Parameters - Base 0x2300
+//=============================================================================
+#define LIN_OUTPUT_PARAMS(i) \
+    {0x2300 + (i), 0, &stConfig.stLinOutput[i].bEnabled,   &stConfigTemp.stLinOutput[i].bEnabled,   ParamType::Bool,   0, 0, 1}, \
+    {0x2300 + (i), 1, &stConfig.stLinOutput[i].nInput,     &stConfigTemp.stLinOutput[i].nInput,     ParamType::UInt16, 0, 0, VAR_MAP_SIZE - 1}, \
+    {0x2300 + (i), 2, &stConfig.stLinOutput[i].nFrame,     &stConfigTemp.stLinOutput[i].nFrame,     ParamType::UInt8,  0, 0, NUM_LIN_FRAMES - 1}, \
+    {0x2300 + (i), 3, &stConfig.stLinOutput[i].nStartBit,  &stConfigTemp.stLinOutput[i].nStartBit,  ParamType::UInt8,  0, 0, 63}, \
+    {0x2300 + (i), 4, &stConfig.stLinOutput[i].nBitLength, &stConfigTemp.stLinOutput[i].nBitLength, ParamType::UInt8,  8, 1, 32}, \
+    {0x2300 + (i), 5, &stConfig.stLinOutput[i].fFactor,    &stConfigTemp.stLinOutput[i].fFactor,    ParamType::Float,  F(1.0f), F(-1e9f), F(1e9f)}, \
+    {0x2300 + (i), 6, &stConfig.stLinOutput[i].fOffset,    &stConfigTemp.stLinOutput[i].fOffset,    ParamType::Float,  F(0.0f), F(-1e9f), F(1e9f)}, \
+    {0x2300 + (i), 7, &stConfig.stLinOutput[i].eByteOrder, &stConfigTemp.stLinOutput[i].eByteOrder, ParamType::Enum,   static_cast<uint32_t>(ByteOrder::LittleEndian), 0, 1}, \
+    {0x2300 + (i), 8, &stConfig.stLinOutput[i].bSigned,    &stConfigTemp.stLinOutput[i].bSigned,    ParamType::Bool,   0, 0, 1}
 
 //=============================================================================
 // Keypad Parameters - Base 0x3000

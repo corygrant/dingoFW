@@ -39,7 +39,7 @@
 #include "lin_output.h"
 #endif  
 
-#define CONFIG_VERSION 0x000A //Increment when config structure changes
+#define CONFIG_VERSION 0x000B //Increment when config structure changes
 
 struct Config_Device{
   uint16_t nConfigVersion;
@@ -94,6 +94,7 @@ struct DeviceConfig{
   #endif
   #if NUM_LIN_FRAMES > 0
   Config_LinFrame stLinFrame[NUM_LIN_FRAMES];
+  Config_LinScheduleEntry stLinSchedule[NUM_LIN_SCHEDULE_ENTRIES];
   Config_LinInput stLinInput[NUM_LIN_INPUTS];
   Config_LinOutput stLinOutput[NUM_LIN_OUTPUTS];
   #endif

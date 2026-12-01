@@ -1,20 +1,22 @@
 #include "lin_input.h"
 #include "dbc.h"
 
-bool LinInput::CheckMsg(const stLinFrame &frame, uint8_t nBus)
+void LinInput::SetConfig(Config_LinInput* config, const Config_LinFrame* pFrames)
 {
-    if (!pConfig->bEnabled)
-        return false;
-    if (LinInputBus(*pConfig) != nBus)
-        return false;
-    if (pConfig->nId != frame.nId)
-        return false;
-    if (pConfig->nBitLength == 0)
+    pConfig = config;
+    bValid = config->bEnabled &&
+             LinSignalValid(pFrames, NUM_LIN_FRAMES, config->nFrame, LinDirection::Subscribe,
+                            config->nStartBit, config->nBitLength, config->eByteOrder);
+}
+
+bool LinInput::CheckMsg(uint8_t nFrame, const uint8_t *pData)
+{
+    if (!bValid || (pConfig->nFrame != nFrame))
         return false;
 
     nLastRxTime = SYS_TIME;
 
-    fVal = Dbc::DecodeFloat(frame.nData, pConfig->nStartBit, pConfig->nBitLength,
+    fVal = Dbc::DecodeFloat(pData, pConfig->nStartBit, pConfig->nBitLength,
                             pConfig->fFactor, pConfig->fOffset,
                             pConfig->eByteOrder, pConfig->bSigned);
 
@@ -59,7 +61,7 @@ bool LinInput::CheckMsg(const stLinFrame &frame, uint8_t nBus)
 
 void LinInput::CheckTimeout()
 {
-    if (!pConfig->bTimeoutEnabled)
+    if (!bValid || !pConfig->bTimeoutEnabled)
         return;
 
     if ((SYS_TIME - nLastRxTime) > pConfig->nTimeout)

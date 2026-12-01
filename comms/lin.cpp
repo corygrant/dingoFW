@@ -1,175 +1,178 @@
 #include "lin.h"
 #include "lin_proto.h"
 #include "port.h"
+#include "config.h"
+#include "config_handler.h"
+#include "lin_input.h"
+#include "lin_outputs.h"
 #include <cstring>
 
-static void LinSendBreak(void)
+#define LIN_RX_ACTIVE_MS 500 // LinRxIsActive() window
+#define LIN_IDLE_MS 10       // Schedule pause when no frame is enabled
+
+extern DeviceConfig stConfig;
+extern LinInput linIn[NUM_LIN_INPUTS];
+
+float fLinFrameOk[NUM_LIN_FRAMES];
+float fLinFrameCount[NUM_LIN_FRAMES];
+static volatile uint32_t nLastRxTime;
+static MUTEX_DECL(busMutex); // Held for each bus transfer, LinSleep() takes it for good
+
+static void SendBreak()
 {
-    LIN_UART.usart->RQR |= USART_RQR_SBKRQ; // Send break request
-    
-    // Wait for break completion
-    while(LIN_UART.usart->ISR & USART_ISR_SBKF) {
+    LIN_UART.usart->RQR = USART_RQR_SBKRQ;
+
+    // Break is 13 bits (~680us). Its echo is a framing error, handled by the
+    // driver's idle receive before the frame's receive below is armed.
+    while (LIN_UART.usart->ISR & USART_ISR_SBKF)
         chThdSleepMicroseconds(10);
-    }
 }
 
-// Send complete LIN frame (master)
-msg_t LinSendFrame(stLinFrame *frame, bool bChecksum) {
-    systime_t timeout = chTimeMS2I(10);
-    size_t size = 0;
+// One frame on the bus. The transceiver echoes everything we send, so a single
+// receive collects sync + PID (+ our data) and then any slave response.
+// Our own bytes are compared on the way back (bit errors), a response is checksum checked.
+static bool Transfer(const Config_LinFrame &f, uint8_t *pData)
+{
+    uint8_t nPid = LinPid(f.nId);
+    bool bPublish = f.eDirection == LinDirection::Publish;
 
-    // 1. Send break field
-    LinSendBreak();
+    uint8_t aTx[11]; // Sync, PID, up to 8 data, checksum
+    uint8_t aRx[11];
+    size_t nFrame = 2 + f.nLength + 1;
+    size_t nTx = bPublish ? nFrame : 2;
+    size_t nRx = nFrame;
 
-    // 2. Send sync byte
-    uint8_t sync = 0x55;
-    size = 1;
-    if(uartSendFullTimeout(&LIN_UART, &size, &sync, timeout) != MSG_OK) {
-        return MSG_TIMEOUT;
+    aTx[0] = 0x55;
+    aTx[1] = nPid;
+    if (bPublish)
+    {
+        memcpy(&aTx[2], pData, f.nLength);
+        aTx[2 + f.nLength] = LinCalcChecksum(nPid, pData, f.nLength, f.eChecksum);
     }
 
-    uint8_t txData[10];
-    txData[0] = LinPid(frame->nId);
-    txData[1] = frame->nData[0]; // First data byte
-    txData[2] = frame->nData[1]; // Second data byte
-    txData[3] = frame->nData[2]; // Third data byte
-    txData[4] = frame->nData[3]; // Fourth data byte
-    txData[5] = frame->nData[4]; // Fifth data byte
-    txData[6] = frame->nData[5]; // Sixth data byte
-    txData[7] = frame->nData[6]; // Seventh data byte
-    txData[8] = frame->nData[7]; // Eighth data byte
-    if(bChecksum) {
-        frame->nChecksum = LinCalcChecksum(txData[0], frame->nData, frame->nLength, LinChecksum::Classic);
-        txData[1 + frame->nLength] = frame->nChecksum;
-        size = 2 + frame->nLength; // Sync + ID + Data + Checksum
-    } else {
-        size = 1 + frame->nLength; // Sync + ID + Data
+    SendBreak();
+
+    // First echo byte arrives ~520us after the send starts, so the receive is armed in time
+    uartStartSend(&LIN_UART, nTx, aTx);
+    msg_t msg = uartReceiveTimeout(&LIN_UART, &nRx, aRx, chTimeUS2I(LinFrameMaxUs(f.nLength)) + 1);
+
+    if (msg != MSG_OK)
+    {
+        uartStopSend(&LIN_UART); // Timeout (no slave response) or line error
+        return false;
     }
 
-    if(uartSendFullTimeout(&LIN_UART, &size, &txData, timeout) != MSG_OK) {
-        return MSG_TIMEOUT;
+    if (memcmp(aRx, aTx, nTx) != 0)
+        return false;
+
+    if (!bPublish)
+    {
+        if (aRx[2 + f.nLength] != LinCalcChecksum(nPid, &aRx[2], f.nLength, f.eChecksum))
+            return false;
+        memcpy(pData, &aRx[2], f.nLength);
     }
 
-    return MSG_OK;
+    return true;
 }
 
-msg_t LinGetResponse(uint8_t id, stLinFrame *rxFrame) {
-    stLinFrame frame;
-    uint8_t rxData[10];
-
-    rxFrame->nData[0] = 0;
-    rxFrame->nData[1] = 0;
-    rxFrame->nData[2] = 0;
-    rxFrame->nData[3] = 0;
-    rxFrame->nData[4] = 0;
-    rxFrame->nData[5] = 0;
-    rxFrame->nData[6] = 0;
-    rxFrame->nData[7] = 0;
-
-    // Send diagnostic frame
-    frame.nId = 0xB1;
-    frame.nLength = 0;
-
-    if (LinSendFrame(&frame, false) == MSG_OK) {
-        // Frame sent successfully
-    }
-
-    chThdSleepMicroseconds(100);
-    
-    // Receive response (data + checksum)
-    size_t response_length = 6; // Data + Checksum
-    if (uartReceiveTimeout(&LIN_UART, &response_length, rxData, chTimeMS2I(50)) != MSG_OK) {
-        return MSG_TIMEOUT;
-    }
-    
-    // Copy data and verify checksum
-    memcpy(rxFrame->nData, rxData, rxFrame->nLength);
-    uint8_t expected_checksum = LinCalcChecksum(LinPid(id), rxFrame->nData, rxFrame->nLength, LinChecksum::Classic);
-
-    if (expected_checksum != rxData[rxFrame->nLength]) {
-        return MSG_RESET; // Checksum error
-    }
-
-    nLastRxTime = SYS_TIME;
-    
-    rxFrame->nId = id;
-    rxFrame->nChecksum = rxData[rxFrame->nLength];
-    return MSG_OK;
-}
-
-
-// LIN master thread
-static THD_WORKING_AREA(lin_master_wa, 512);
-static THD_FUNCTION(lin_master_thread, arg) {
+// Master schedule: enabled schedule entries in table order, each given its delay.
+// A frame may be in several entries.
+static THD_WORKING_AREA(waLinThread, 1024);
+static THD_FUNCTION(LinThread, arg)
+{
     (void)arg;
     chRegSetThreadName("lin_master");
 
-    stLinFrame frame;
+    static_assert(NUM_LIN_FRAMES <= 32, "nSent is a 32-bit mask");
 
-    nCounter = 0;
+    while (true)
+    {
+        uint32_t nSent = 0; // Frames sent this cycle
 
-    while (true) {
+        for (uint8_t nEntry = 0; nEntry < NUM_LIN_SCHEDULE_ENTRIES; nEntry++)
+        {
+            systime_t tStart = chVTGetSystemTime();
+            uint8_t aData[8] = {0};
 
-        nCounter++;
-        if (nCounter > 15)    
-            nCounter = 0;
+            // Config is only read under its lock, the bus transfer runs without it
+            LockConfig();
+            Config_LinScheduleEntry e = stConfig.stLinSchedule[nEntry];
+            bool bValid = LinScheduleEntryValid(stConfig.stLinFrame, NUM_LIN_FRAMES, e);
+            uint8_t nFrame = e.nFrame;
+            Config_LinFrame f = bValid ? stConfig.stLinFrame[nFrame] : Config_LinFrame{};
+            if (bValid)
+            {
+                // Alive counter: stepped before encoding so this send carries the new value
+                fLinFrameCount[nFrame] = LinNextCount((uint8_t)fLinFrameCount[nFrame], f.nCounterMax);
+                if (f.eDirection == LinDirection::Publish)
+                    LinOutputs::Encode(nFrame, aData);
+            }
+            UnlockConfig();
 
-        // Send periodic frame
-        frame.nId = 0xF0;
-        frame.nLength = 5;
-        frame.nData[0] = 0x30 + (nCounter * 0x0F);;
-        frame.nData[1] = nData1;// 0x08;// (bSlowSpeed << 7) | (bFastSpeed << 6) | (bIntMode << 5) | (bSwipeMode << 4) | (nIntModeSpeed & 0x0F);
-        frame.nData[2] = nData2;//0x01;
-        frame.nData[3] = 0x00;
-        frame.nData[4] = 0x00;
+            if (!bValid)
+                continue;
+            nSent |= 1UL << nFrame;
 
-        if (LinSendFrame(&frame, true) == MSG_OK) {
-            // Frame sent successfully
+            chMtxLock(&busMutex);
+            bool bOk = Transfer(f, aData);
+            chMtxUnlock(&busMutex);
 
+            if (bOk && (f.eDirection == LinDirection::Subscribe))
+            {
+                LockConfig();
+                for (uint8_t i = 0; i < NUM_LIN_INPUTS; i++)
+                    linIn[i].CheckMsg(nFrame, aData);
+                UnlockConfig();
+
+                nLastRxTime = SYS_TIME;
+            }
+            fLinFrameOk[nFrame] = bOk;
+
+            uint16_t nSlot = e.nDelay;
+            if (nSlot < LinMinSlotMs(f.nLength))
+                nSlot = LinMinSlotMs(f.nLength);
+            chThdSleepUntilWindowed(tStart, tStart + chTimeMS2I(nSlot));
         }
 
-        chThdSleepMilliseconds(120);
+        // Disabled or unscheduled frames don't keep a stale OK
+        for (uint8_t i = 0; i < NUM_LIN_FRAMES; i++)
+            if (!(nSent & (1UL << i)))
+                fLinFrameOk[i] = 0;
 
-        frame.nId = 0x00;
-        frame.nLength = 5;
-        frame.nData[0] = 0x00;
-        frame.nData[1] = 0x00;
-        frame.nData[2] = 0x00;
-        frame.nData[3] = 0x00;
-        frame.nData[4] = 0x00;
-
-        frame.nChecksum = 0x00;
-
-        LinGetResponse(0xB1, &frame);
-
-        bMoving = ((frame.nData[3] >> 5 ) & 0x01) == 1;
-        nWiperPos = frame.nData[1];
-
-        chThdSleepMilliseconds(120);
+        if (!nSent)
+            chThdSleepMilliseconds(LIN_IDLE_MS);
     }
 }
 
 bool LinRxIsActive(void)
 {
-    return (SYS_TIME - nLastRxTime) < RX_TIMEOUT_MS;
+    return (SYS_TIME - nLastRxTime) < LIN_RX_ACTIVE_MS;
 }
 
-// Put LIN transceiver to sleep
-void LinSleep(void) {
+// Stops the schedule after the frame in progress, sends the go-to-sleep command
+// and puts the transceiver to sleep. Never undone: wake from stop mode resets the MCU.
+void LinSleep(void)
+{
+    chMtxLock(&busMutex);
+
+    // LIN 2.x go-to-sleep: master request 0x3C, byte 0 = 0x00, rest 0xFF, classic checksum.
+    // Transfer() returns once the echo is back, so the frame is fully on the bus before the UART stops.
+    static const Config_LinFrame stGoToSleep = {true, LIN_DIAG_ID_MASTER, LinDirection::Publish, 8,
+                                                LinChecksum::Classic, 0, 0};
+    uint8_t aData[8] = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    Transfer(stGoToSleep, aData);
+
     uartStop(&LIN_UART);
-    palClearLine(LINE_LIN_STANDBY); // Put TJA1029T to sleep
+    palClearLine(LINE_LIN_STANDBY); // TJA1029T to sleep
 }
 
-// Wake up LIN transceiver
-void LinWakeup(void) {
-    palSetLine(LINE_LIN_STANDBY);    // Wake up TJA1029T
-    uartStart(&LIN_UART, &lin_config); // Start UART driver
-}
-
-void InitLin(void) {
-    LinWakeup();
-
-    // Start LIN master thread
-    chThdCreateStatic(lin_master_wa, sizeof(lin_master_wa), NORMALPRIO, lin_master_thread, nullptr);
+void InitLin(void)
+{
+    nLastRxTime = SYS_TIME - LIN_RX_ACTIVE_MS;
     
+    palSetLine(LINE_LIN_STANDBY); // TJA1029T to normal mode
+
+    uartStart(&LIN_UART, &lin_config);
+
+    chThdCreateStatic(waLinThread, sizeof(waLinThread), NORMALPRIO, LinThread, nullptr);
 }

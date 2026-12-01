@@ -73,6 +73,14 @@ const ParamInfo stParams[] = {
     ALL_ANALOG_INPUT_PARAMS,
     #endif
 
+    #if NUM_LIN_FRAMES > 0
+    // LIN Frames (0x1D00+), Inputs (0x1E00+), Schedule (0x1F00+), Outputs (0x2300+)
+    ALL_LIN_FRAME_PARAMS,
+    ALL_LIN_INPUT_PARAMS,
+    ALL_LIN_SCHEDULE_PARAMS,
+    ALL_LIN_OUTPUT_PARAMS,
+    #endif
+
     #if NUM_KEYPADS > 0
     // Keypads (0x3000+)
     ALL_KEYPAD_PARAMS,
