@@ -8,6 +8,7 @@
 #define PROCESS_STACK 0x1000
 
 #define HAS_SE_LEDS TRUE
+#define HAS_OTHER_LEDS FALSE
 #define HAS_ADC TRUE
 #define HAS_USB TRUE
 #define HAS_I2C1 TRUE
