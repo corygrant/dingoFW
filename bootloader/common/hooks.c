@@ -11,7 +11,11 @@ static blt_int32u nBaudrate = 500000u;
 static void EnterDfu(void)
 {
   RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+#ifdef SYSCFG_CFGR1_MEM_MODE
+  SYSCFG->CFGR1 = (SYSCFG->CFGR1 & ~SYSCFG_CFGR1_MEM_MODE) | SYSCFG_CFGR1_MEM_MODE_0; // F3: system memory at 0
+#else
   SYSCFG->MEMRMP = 1u; // System memory at 0
+#endif
   __set_MSP(((blt_int32u *)DINGO_SYSTEM_MEMORY)[0]);
   ((void (*)(void))((blt_int32u *)DINGO_SYSTEM_MEMORY)[1])();
 }
