@@ -350,7 +350,9 @@
                 "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/SPIv2",
                 "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/SYSTICKv1",
                 "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/TIMv1",
+                "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/USART",
                 "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/USARTv2",
+                "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/USBv1",
                 "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/LLD/xWDGv1",
                 "${workspaceFolder}/ChibiOS/os/hal/ports/STM32/STM32F3xx",
                 "${workspaceFolder}/ChibiOS/os/hal/ports/common/ARMCMx",
@@ -367,6 +369,9 @@
                 "${workspaceFolder}/utils",
                 "${workspaceFolder}/hardware",
                 "${workspaceFolder}"
+            ],
+            "defines": [
+                "CORTEX_USE_FPU=TRUE"
             ]
         }
     ],
