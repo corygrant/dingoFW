@@ -45,6 +45,7 @@ OpenBLT's demo folders are 1.5GB checked out. To keep only what the build uses:
 ```bash
 git -C bootloader/openblt sparse-checkout set Target/Source \
   Target/Demo/ARMCM4_STM32F3_Nucleo_F303K8_CubeIDE/Boot \
+  Target/Demo/ARMCM4_STM32F3_Olimexino_STM32F3_CubeIDE/Boot \
   Target/Demo/ARMCM4_STM32F4_Nucleo_F446RE_CubeIDE/Boot \
   Target/Demo/ARMCM4_STM32F4_Olimex_STM32P405_GCC/Boot \
   Target/Demo/ARMCM4_STM32G4_Nucleo_G474RE_GCC/Boot
