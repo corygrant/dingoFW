@@ -1,5 +1,6 @@
 #include "port.h"
-
+#include "can.h"
+#include "lin.h"
 
 static const CANConfig canConfig1000 =
 {
@@ -63,4 +64,10 @@ const CANConfig& GetCanConfig(CanBitrate bitrate) {
         return canConfig500;
     }
     return canConfig500;
+}
+
+void UpdateLeds()
+{
+    palWriteLine(LINE_LED_CAN, (SYS_TIME - GetLastCanRxTime()) < 500); // CAN LED on if CAN RX within 500ms
+    palWriteLine(LINE_LED_LIN, LinRxIsActive()); // LIN LED on if LIN RX within 500ms
 }

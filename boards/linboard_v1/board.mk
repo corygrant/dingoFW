@@ -16,9 +16,11 @@ include $(CHIBIOS)/os/hal/ports/STM32/STM32F3xx/platform.mk
 include $(CHIBIOS)/os/common/ports/ARMv7-M/compilers/GCC/mk/port.mk
 
 CPPSRC_BOARD += comms/usb.cpp \
+				comms/lin.cpp \
+				functions/lin_input.cpp \
+				functions/lin_outputs.cpp \
 				core/sleep.cpp \
 				hardware/mb85rc.cpp
 
 UINC_BOARD +=
 
-include core/lua.mk

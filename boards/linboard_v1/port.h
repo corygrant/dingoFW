@@ -8,6 +8,7 @@
 #define PROCESS_STACK 0x1000
 
 #define HAS_SE_LEDS TRUE
+#define HAS_OTHER_LEDS TRUE
 #define HAS_ADC FALSE
 #define HAS_USB TRUE
 #define HAS_I2C1 TRUE
@@ -32,6 +33,7 @@
 #define NUM_LIN_INPUTS 32
 #define NUM_LIN_OUTPUTS 32
 #define NUM_LIN_FRAMES 16
+#define NUM_LIN_SCHEDULE_ENTRIES 32
 #define NUM_FLASHERS 4
 #define NUM_WIPER_INTER_DELAYS 0
 #define NUM_WIPER_SPEED_MAP 0
@@ -48,8 +50,8 @@
 #define KEYPAD_MAX_DIALS 0
 
 // Lua keeps its script in FRAM (core/lua_script.h)
-#define HAS_LUA TRUE
-#define NUM_LUA_OUTPUTS 32
+#define HAS_LUA FALSE
+#define NUM_LUA_OUTPUTS 0
 #define LUA_HEAP_SIZE (40 * 1024)
 #define EXT_MEMORY_SIZE 0x8000 // MB85RC256V
 
@@ -75,6 +77,8 @@
     (NUM_TIMERS * 2) + \
     (NUM_MATH * 1) + \
     (NUM_LUA_OUTPUTS * 1) + \
+    (NUM_LIN_INPUTS * 2) + \
+    (NUM_LIN_FRAMES * 2) + \
     VAR_MAP_WIPER_VARS + \
     (NUM_KEYPADS * (KEYPAD_MAX_BUTTONS + KEYPAD_MAX_DIALS + KEYPAD_MAX_ANALOG_INPUTS)) \
 )
@@ -86,12 +90,12 @@
 #define CONFIG_FLASH_OFFSET (CONFIG_SECTOR * 2048U)
 #define CONFIG_FLASH        getBaseFlash(&EFLD1)
 
-#define MAILBOX_SIZE 128
-#define DEVICE_THREAD_STACK 2048
-#define CAN_THREAD_STACK 512
+#define MAILBOX_SIZE 32 // F302xC has 40KB RAM, ~100 bytes per slot across the CAN, USB and param queues
+#define DEVICE_THREAD_STACK 512
+#define CAN_THREAD_STACK 256
 
-#define NUM_TX_MSGS 37
-#define DEFAULT_BASE_ID 0x0DE
+#define NUM_TX_MSGS 47
+#define DEFAULT_BASE_ID 0x1DE
 
 #define SLEEP_TIMEOUT 30000
 
@@ -110,10 +114,14 @@ enum class LedType
 
 const CANConfig &GetCanConfig(CanBitrate bitrate);
 
+/*
+ I2C1 kernel clock = SYSCLK = 72MHz, 400kHz fast mode, analog filter on
+ PRESC = 8 -> 125ns tick, SCLL = 10 (1.375us), SCLH = 4 (0.625us + sync), SCLDEL = 3 (500ns), SDADEL = 2 (250ns)
+*/
 const I2CConfig i2cConfig = {
-    .timingr          = STM32_TIMINGR_PRESC(15U) | STM32_TIMINGR_SCLDEL(4U) | 
-                        STM32_TIMINGR_SDADEL(2U) | STM32_TIMINGR_SCLH(15U) | 
-                        STM32_TIMINGR_SCLL(21U),
+    .timingr          = STM32_TIMINGR_PRESC(8U) | STM32_TIMINGR_SCLDEL(3U) |
+                        STM32_TIMINGR_SDADEL(2U) | STM32_TIMINGR_SCLH(4U) |
+                        STM32_TIMINGR_SCLL(10U),
     .cr1              = 0,
     .cr2              = 0
 };
@@ -125,17 +133,11 @@ const UARTConfig lin_config = {
     .rxchar_cb = NULL,
     .rxerr_cb = NULL,
     .timeout_cb = NULL,
-    .timeout = 100,
-    .speed = 19200,
+    .timeout = 0, // Receive timeout unused, the schedule thread uses uartReceiveTimeout()
+    .speed = 19200, // USART2 clock = PCLK1 = 36MHz, BRR = 1875 exactly
     .cr1 = 0,
-    .cr2 = USART_CR2_LINEN | USART_CR2_RTOEN,
+    .cr2 = USART_CR2_LINEN | USART_CR2_LBDL, // LIN mode (13-bit break), 11-bit break detection
     .cr3 = 0
 };
 
-//msg_t InitAdc();
-//void DeInitAdc();
-//uint16_t GetAdcRaw(AnalogChannel channel);
-//float GetAdcVolts(AnalogChannel channel);
-//float GetBattVolt();
-//float GetTemperature();
-//float GetVDDA();
+void UpdateLeds();

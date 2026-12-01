@@ -15,12 +15,13 @@
 */
 
 /*
- * STM32F302xC behind the OpenBLT bootloader (bootloader/stm32f302) in sector 0, app from sector 1.
+ * STM32F302xC (256KB flash, 40KB SRAM, no CCM) behind the OpenBLT bootloader (bootloader/stm32f302) in the first
+ * 16KB. Config is in FRAM, so the app gets the rest of flash.
  * ChibiOS crt0 points VTOR at _vectors. Otherwise ChibiOS STM32F302xC.ld.
  */
 MEMORY
 {
-    flash0 (rx) : org = 0x08004000, len = 496k
+    flash0 (rx) : org = 0x08004000, len = 240k
     flash1 (rx) : org = 0x00000000, len = 0
     flash2 (rx) : org = 0x00000000, len = 0
     flash3 (rx) : org = 0x00000000, len = 0
@@ -28,9 +29,9 @@ MEMORY
     flash5 (rx) : org = 0x00000000, len = 0
     flash6 (rx) : org = 0x00000000, len = 0
     flash7 (rx) : org = 0x00000000, len = 0
-    ram0   (wx) : org = 0x20000000, len = 128k    /* SRAM1 + SRAM2 */
-    ram1   (wx) : org = 0x20000000, len = 112k    /* SRAM1 */
-    ram2   (wx) : org = 0x00000000, len = 16k     /* SRAM2 */
+    ram0   (wx) : org = 0x20000000, len = 40k
+    ram1   (wx) : org = 0x00000000, len = 0
+    ram2   (wx) : org = 0x00000000, len = 0
     ram3   (wx) : org = 0x00000000, len = 0
     ram4   (wx) : org = 0x00000000, len = 0
     ram5   (wx) : org = 0x00000000, len = 0

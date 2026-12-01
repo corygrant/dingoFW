@@ -3,15 +3,67 @@
 #include "config.h"
 #include "status.h"
 #include "device.h"
+#include "lin.h"
+#include "lin_input.h"
+
 
 uint8_t nHeartbeat = 0;
 
+/*
 stMsg.frame.data8[3] = (GetFlasherVal(3) << 3) + (GetFlasherVal(2) << 2) +
                            (GetFlasherVal(1) << 1) + GetFlasherVal(0);
-stMsg.frame.data8[7] = nHeartbeat;
+*/
+CANTxMsg TxMsg0()
+{
+    CANTxMsg stMsg;
+    //=======================================================
+    // Build Msg 0 ()
+    //=======================================================
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 0);
+    stMsg.frame.DLC = 8; // Bytes to send
+    stMsg.frame.data8[0] = 0;
+    stMsg.frame.data8[1] = 0;
+    stMsg.frame.data8[2] = 0;
+    stMsg.frame.data8[3] = 0;
+    stMsg.frame.data8[4] = 0;
+    stMsg.frame.data8[5] = 0;
+    stMsg.frame.data8[6] = 0;
+    stMsg.frame.data8[7] = nHeartbeat;
 
     nHeartbeat++; // Increment heartbeat for each msg sent
 
+    stMsg.bSend = true; // Always send this message
+
+    return stMsg;
+}
+
+CANTxMsg TxMsg1()
+{
+    CANTxMsg stMsg;
+    //=======================================================
+    // Build Msg 1 ()
+    //=======================================================
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 1);
+    stMsg.frame.DLC = 8; // Bytes to send
+    
+    stMsg.bSend = GetAnyCanInEnable() || GetAnyVirtInEnable();
+
+    return stMsg;
+}
+
+CANTxMsg TxMsg2()
+{
+    CANTxMsg stMsg;
+    //=======================================================
+    // Build Msg 2 ()
+    //=======================================================
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 2);
+    stMsg.frame.DLC = 8; // Bytes to send
+    
+    stMsg.bSend = GetAnyCanInEnable() || GetAnyVirtInEnable();
+
+    return stMsg;
+}
 
 CANTxMsg TxMsg3()
 {
@@ -108,6 +160,34 @@ CANTxMsg TxMsg8()
     Dbc::EncodeFloat(stMsg.frame.data8, GetCanInVal(7), 32, 32, GetCanInFactor(7), GetCanInOffset(7));
 
     stMsg.bSend = GetCanInEnable(6) || GetCanInEnable(7);
+
+    return stMsg;
+}
+
+CANTxMsg TxMsg9()
+{
+    CANTxMsg stMsg;
+    //=======================================================
+    // Build Msg 9 ()
+    //=======================================================
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 9);
+    stMsg.frame.DLC = 8; // Bytes to send
+    
+    stMsg.bSend = GetAnyCanInEnable() || GetAnyVirtInEnable();
+
+    return stMsg;
+}
+
+CANTxMsg TxMsg10()
+{
+    CANTxMsg stMsg;
+    //=======================================================
+    // Build Msg 10 ()
+    //=======================================================
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 10);
+    stMsg.frame.DLC = 8; // Bytes to send
+    
+    stMsg.bSend = GetAnyCanInEnable() || GetAnyVirtInEnable();
 
     return stMsg;
 }
@@ -421,3 +501,73 @@ CANTxMsg TxMsg33()
 
     return stMsg;
 }
+
+//=======================================================
+// LIN (Msg 34-50)
+//=======================================================
+extern LinInput linIn[NUM_LIN_INPUTS];
+
+// Values are written by the LIN thread, read them once per message
+static inline float VolatileRead(const float &value) { return *const_cast<const volatile float *>(&value); }
+
+static bool LinInEnabled(uint8_t n) { return stConfig.stLinInput[n].bEnabled; }
+
+CANTxMsg TxMsg34()
+{
+    CANTxMsg stMsg;
+    //=======================================================
+    // Build Msg 34 (LIN input states, LIN frame OK flags)
+    //=======================================================
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 34);
+    stMsg.frame.DLC = 8;
+
+    uint32_t nStates = 0;
+    bool bAny = false;
+    for (uint8_t i = 0; i < NUM_LIN_INPUTS; i++)
+    {
+        nStates |= ((uint32_t)VolatileRead(linIn[i].fOutput) & 0x01) << i;
+        bAny |= LinInEnabled(i);
+    }
+
+    uint16_t nFramesOk = 0;
+    for (uint8_t i = 0; i < NUM_LIN_FRAMES; i++)
+    {
+        nFramesOk |= ((uint16_t)VolatileRead(fLinFrameOk[i]) & 0x01) << i;
+        bAny |= stConfig.stLinFrame[i].bEnabled;
+    }
+
+    stMsg.frame.data32[0] = nStates;
+    stMsg.frame.data16[2] = nFramesOk;
+    stMsg.frame.data16[3] = 0;
+
+    stMsg.bSend = bAny;
+
+    return stMsg;
+}
+
+// Msg 35-50: LIN input values in pairs, x1000 like the math blocks.
+// Only sent while one of the pair is enabled, so unused inputs add nothing to the TX burst.
+template <uint8_t nPair>
+CANTxMsg TxLinValues()
+{
+    CANTxMsg stMsg;
+    const uint8_t a = nPair * 2, b = nPair * 2 + 1;
+
+    CanSetId(stMsg.frame, stConfig.stDevice.nBaseId + CYCLIC_TX_OFFSET + 35 + nPair);
+    stMsg.frame.DLC = 8;
+    stMsg.frame.data32[0] = (int32_t)(VolatileRead(linIn[a].fVal) * 1000.0f);
+    stMsg.frame.data32[1] = (int32_t)(VolatileRead(linIn[b].fVal) * 1000.0f);
+
+    stMsg.bSend = LinInEnabled(a) || LinInEnabled(b);
+
+    return stMsg;
+}
+
+template CANTxMsg TxLinValues<0>();  template CANTxMsg TxLinValues<1>();
+template CANTxMsg TxLinValues<2>();  template CANTxMsg TxLinValues<3>();
+template CANTxMsg TxLinValues<4>();  template CANTxMsg TxLinValues<5>();
+template CANTxMsg TxLinValues<6>();  template CANTxMsg TxLinValues<7>();
+template CANTxMsg TxLinValues<8>();  template CANTxMsg TxLinValues<9>();
+template CANTxMsg TxLinValues<10>(); template CANTxMsg TxLinValues<11>();
+template CANTxMsg TxLinValues<12>(); template CANTxMsg TxLinValues<13>();
+template CANTxMsg TxLinValues<14>(); template CANTxMsg TxLinValues<15>();
